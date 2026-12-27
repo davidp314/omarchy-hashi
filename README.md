@@ -45,6 +45,11 @@ omarchy plugin add https://github.com/davidp314/omarchy-hashi --enable
 
 To update later: `omarchy plugin update davidp314.hashi`.
 
+To remove it: `omarchy plugin remove davidp314.hashi`. Your game, options and
+saved puzzles are in `~/.local/state/davidp314.hashi/`; delete that folder too
+if you want nothing left behind. The plugin writes nowhere else and needs
+nothing beyond what Omarchy ships.
+
 Then open it from its bar icon, or bind a key to
 
 ```
