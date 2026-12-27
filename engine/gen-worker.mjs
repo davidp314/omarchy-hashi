@@ -7,7 +7,6 @@
 //      { request, ok: false, error }
 //
 // Every failure comes back as a message; nothing is thrown into the shell.
-// (This one file is the plugin's own; the rest of engine/ is generated.)
 
 import { generate } from "./generator.mjs"
 import { packPuzzle } from "../logic/session.mjs"

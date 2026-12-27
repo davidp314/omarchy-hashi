@@ -4,7 +4,8 @@
 #
 #   tests/run.sh
 #
-#   1. node --test        logic/ and the engine under Node
+#   1. node --test        the engine against its contract (engine/SPEC.md),
+#                         logic/, and the rules the shell puts on both
 #   2. the transcript     the same long game in Node and in Qt's JavaScript
 #                         engine, compared line for line
 #   3. tests/panel.sh     Panel.qml in an offscreen shell of its own: keys,
@@ -18,7 +19,7 @@ cd "$(dirname "$0")/.."
 failures=0
 
 echo "== node"
-node --test tests/*.test.mjs 2>&1 | grep -E "^✖|^ℹ (tests|pass|fail)" | sed 's/^/   /'
+node --test tests/*.test.mjs tests/engine/*.test.mjs 2>&1 | grep -E "^✖|^ℹ (tests|pass|fail)" | sed 's/^/   /'
 (( PIPESTATUS[0] == 0 )) || failures=$((failures + 1))
 
 echo "== transcript: Node against Qt"

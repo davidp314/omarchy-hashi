@@ -89,22 +89,22 @@ Game.qml         the game: keys, clicks, hints, sheets, everything on the page
 ui/              Board (the chart), Stroke, DashRing, Palette, Label
 logic/           session.mjs (moves, undo, what-if, disk format) and
                  view.mjs (what to draw, where a click lands); no QML
-engine/          the puzzle engine: generator, solver, hints. GENERATED
+engine/          the puzzle engine: generator, solver, hints, and SPEC.md,
+                 the contract its tests hold it to
 i18n/en.json     every string the plugin shows
-tools/           sync-engine.sh, look.sh
+tools/           look.sh
 tests/
 ```
 
-**The engine is not written here.** `engine/*.mjs` is copied from the Hashi
-web app by `tools/sync-engine.sh`, which makes the three edits Qt's JavaScript
-engine needs and refuses to finish if any of them did not apply. Fix the
-engine there and run the script; never edit the copies. Two of those edits
-matter to anyone porting JavaScript into a shell plugin:
+The engine is plain JavaScript with no QML in it, so Node can run and test it.
+It began in a Hashi web app and was written for browsers; two things had to
+change for Qt's JavaScript engine, and both matter to anyone bringing
+JavaScript into a shell plugin:
 
 - Qt's engine cannot parse object spread (`{ ...a, ...b }`).
 - A `WeakMap` in the solver crashed Qt 6.12 outright during generation. A
-  crash inside a plugin is a crash of the whole shell — bar, notifications and
-  lock screen — so the engine is checked for weak collections on every sync.
+  crash inside a plugin is a crash of the whole shell (bar, notifications and
+  lock screen), so a test keeps weak collections out for good.
 
 Puzzles are generated in a `WorkerScript`, off the thread that draws the bar.
 
@@ -123,7 +123,8 @@ tests/run.sh
 
 runs everything, none of it touching the running shell or the real saved game:
 
-- `node --test` over `logic/`;
+- `node --test`: the engine's own 228 tests against `engine/SPEC.md`, the
+  tests of `logic/`, and the rules above;
 - a long scripted game (twelve puzzles generated, solved by hints, branched,
   undone, saved and restored) run in Node and in Qt's JavaScript engine, the
   two transcripts compared line for line;
