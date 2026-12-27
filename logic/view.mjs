@@ -126,6 +126,23 @@ export function dragDir(dx, dy) {
   return dy >= 0 ? 2 : 0
 }
 
+// The islands that face island `i`, for "show neighbours": one entry a span,
+// { span, island, open }. `open` is whether another bridge could still go
+// there: not when the span is blocked or already double, when a bridge cuts
+// the line of sight, or when the island at either end has its number.
+export function neighbours(board, state, i) {
+  const out = []
+  const full = (k) => islandSum(board, state, k) >= board.islands[k].n
+  for (const s of board.islandSpans[i]) {
+    const other = otherEnd(board, s, i)
+    let open = state.blocks[s] === 0 && state.bridges[s] < 2
+    if (open) for (const t of board.crossings[s]) if (state.bridges[t] > 0) open = false
+    if (open && (full(i) || full(other))) open = false
+    out.push({ span: s, island: other, open: open })
+  }
+  return out
+}
+
 // The island the keyboard cursor starts on: the one nearest the middle.
 export function centreIsland(board) {
   return islandAt(board, board.bounds.w / 2, board.bounds.h / 2, board.bounds.w + board.bounds.h)

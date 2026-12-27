@@ -1,16 +1,16 @@
 {
   "title": "Hashi",
   "bar.tooltip": "Hashi",
-
   "header.puzzle": "%1 × %2 · %3 · no. %4",
   "header.branch": "what-if",
-  "header.progress": { "one": "%1 of %2 island", "other": "%1 of %2 islands" },
-
+  "header.progress": {
+    "one": "%1 of %2 island",
+    "other": "%1 of %2 islands"
+  },
   "difficulty.easy": "Easy",
   "difficulty.medium": "Medium",
   "difficulty.hard": "Hard",
   "difficulty.expert": "Expert",
-
   "tool.undo": "Undo",
   "tool.redo": "Redo",
   "tool.hint": "Hint",
@@ -21,7 +21,6 @@
   "tool.startOver": "Start over",
   "tool.new": "New puzzle",
   "tool.keys": "Help",
-
   "tip.undo": "Undo (z)",
   "tip.redo": "Redo (shift z)",
   "tip.hint": "Hint: where to look, then why, then the move (h)",
@@ -31,8 +30,7 @@
   "tip.abandon": "Put the board back as it was (shift b)",
   "tip.startOver": "Clear the board; Undo brings it back",
   "tip.new": "New puzzle (n)",
-  "tip.keys": "Keys and how to play (?)",
-
+  "tip.keys": "How to play, the keys, and the options (?)",
   "note.dealing": "Charting new islands…",
   "note.failed": "That puzzle could not be made. Try another size.",
   "note.graded": "No %1 puzzle turned up for this number, so this one is %2.",
@@ -47,14 +45,11 @@
   "note.abandoned": "The board is back as it was.",
   "note.solved": "Solved. Every island is joined.",
   "note.restored": "Welcome back.",
-
   "new.title": "New puzzle",
   "new.size": "Size",
   "new.difficulty": "Difficulty",
   "new.deal": "Deal",
-  "new.cancel": "Cancel",
-  "new.keys": "arrows choose · enter deals · esc cancels",
-
+  "new.keys": "up/down choose a row · left/right change it · enter deals · tab types an id",
   "keys.title": "How to play",
   "keys.rules": "Join the islands with bridges so each carries as many as its number. Bridges run straight, never cross, and at most two join a pair. Every island must be reachable from every other.",
   "keys.mouse.click": "click open water",
@@ -78,7 +73,36 @@
   "keys.b": "b · shift b",
   "keys.b.does": "what-if: open or keep · abandon",
   "keys.n": "n",
-  "keys.n.does": "new puzzle",
+  "keys.n.does": "new puzzle: a size, an id, or a saved one",
   "keys.esc": "esc",
-  "keys.esc.does": "close this"
+  "keys.esc.does": "close this",
+  "tool.save": "Save",
+  "tool.saved": "Saved",
+  "tip.save": "Keep this puzzle, as dealt, to play again (s)",
+  "tip.saved": "Take this puzzle back off the shelf (s)",
+  "note.solvedIn": "Solved in %1. Every island is joined.",
+  "note.saved": "Saved. It is on the shelf under New puzzle.",
+  "note.unsaved": "Taken off the shelf.",
+  "note.neighbours.on": "Showing neighbours: point at an island to see what it faces.",
+  "note.neighbours.off": "Neighbours hidden.",
+  "note.timer.on": "Timer shown.",
+  "note.timer.off": "Timer hidden.",
+  "note.sound.on": "Sound on.",
+  "note.sound.off": "Sound off.",
+  "new.rows": "Rows",
+  "new.cols": "Columns",
+  "new.id": "Puzzle id",
+  "new.saved": "Saved",
+  "new.savedCaption": "%1 × %2",
+  "new.keys.saved": "left/right choose a puzzle · enter deals it · delete removes it",
+  "id.bad": "Not a puzzle id. Try something like h9x9-hard-12.",
+  "id.size": "Rows and columns each run from 5 to 20.",
+  "keys.s": "s",
+  "keys.s.does": "keep this puzzle to play again",
+  "option.neighbours": "show neighbours",
+  "option.timer": "timer",
+  "option.sound": "sound",
+  "option.on": "on",
+  "option.off": "off",
+  "new.savedDetail": "%1 · no. %2"
 }

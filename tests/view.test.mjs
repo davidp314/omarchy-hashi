@@ -133,3 +133,32 @@ test("the sea is seeded, spreads from its origin, and covers the page", () => {
   assert.ok(a.every((p) => p.delay >= 0 && p.delay <= 1 && p.tone >= 0 && p.tone <= 2))
   assert.equal(Math.max(...a.map((p) => p.delay)), 1)
 })
+
+test("neighbours: every facing island, and whether another bridge could go", () => {
+  const { board, h, v } = plus()
+  const left = board.spans[h].a
+  const top = board.spans[v].a
+  const fresh = newState(board)
+  assert.deepEqual(View.neighbours(board, fresh, left), [{ span: h, island: board.spans[h].b, open: true }])
+
+  // A bridge across the line of sight closes it; so does a block.
+  const cut = setBridge(board, fresh, v, 1)
+  assert.equal(View.neighbours(board, cut, left)[0].open, false)
+  assert.equal(View.neighbours(board, setBlock(board, fresh, h, true), left)[0].open, false)
+  // These islands are 1s: one bridge fills both ends.
+  assert.equal(View.neighbours(board, cut, top)[0].open, false)
+
+  // A double is full, and a full far island closes the span from this side.
+  const wide = makeBoard({ rows: 3, cols: 5 }, [
+    { r: 0, c: 0, n: 3 }, { r: 0, c: 2, n: 2 }, { r: 0, c: 4, n: 1 }, { r: 2, c: 0, n: 1 },
+  ])
+  const ab = wide.islandDirs[0][1]
+  const bc = wide.islandDirs[1][1]
+  let s = setBridge(wide, newState(wide), ab, 1)
+  assert.equal(View.neighbours(wide, s, 0).find((n) => n.span === ab).open, true)
+  s = setBridge(wide, s, ab, 2)
+  assert.equal(View.neighbours(wide, s, 0).find((n) => n.span === ab).open, false)
+  // Island 1 now has its 2, so nothing more can reach it from island 2.
+  assert.deepEqual(View.neighbours(wide, s, 2), [{ span: bc, island: 1, open: false }])
+  assert.equal(View.neighbours(wide, s, 0).length, 2)
+})

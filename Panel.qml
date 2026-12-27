@@ -98,6 +98,7 @@ Item {
   //
   //   omarchy-shell davidp.hashi status
   //   omarchy-shell davidp.hashi press "Right Shift+Down h h h"
+  //   omarchy-shell davidp.hashi deal h9x9-hard-12
   ShellIpc {
     target: root.selfId
 
@@ -105,6 +106,14 @@ Item {
       if (!game.session) return game.dealing ? "dealing" : "no puzzle"
       return game.session.puzzle.id + " " + game.view.met + "/" + game.view.total
         + (game.solved ? " solved" : "") + (game.branching ? " what-if" : "")
+    }
+
+    // Deal the puzzle an id names, as typing it into the New puzzle sheet does.
+    function deal(id: string): string {
+      if (game.dealing) return "dealing"
+      game.idError = ""
+      game.dealId(id)
+      return game.idError !== "" ? "not a playable puzzle id" : "dealing"
     }
 
     function press(keys: string): string {

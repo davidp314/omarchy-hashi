@@ -31,6 +31,9 @@ Item {
   // View.seaPatches(), or empty until the puzzle is solved.
   property var sea: []
   property bool interactive: true
+  // "Show neighbours": pointing at an island (the mouse, a drag, or the
+  // keyboard cursor) shows every island it faces.
+  property bool neighbours: false
 
   // A click on open water; a right click or middle click; a drag out of an
   // island towards a neighbour; a plain click on an island.
@@ -60,6 +63,26 @@ Item {
   property int dragIsland: -1
   property int dragSpan: -1
   property int pressSpan: -1
+
+  // The island being pointed at, and what it faces: `near.spans[s]` and
+  // `near.islands[i]` are true where another bridge could go, false where
+  // none can, and undefined for everything it does not face.
+  readonly property int nearIsland: !neighbours || !interactive ? -1
+    : dragIsland >= 0 ? dragIsland
+    : hoverIsland >= 0 ? hoverIsland
+    : cursor
+  readonly property var near: {
+    var spans = ({})
+    var islands = ({})
+    if (nearIsland >= 0 && board && position && nearIsland < board.islands.length) {
+      var faced = View.neighbours(board, position, nearIsland)
+      for (var i = 0; i < faced.length; i++) {
+        spans[faced[i].span] = faced[i].open
+        islands[faced[i].island] = faced[i].open
+      }
+    }
+    return { spans: spans, islands: islands }
+  }
 
   // The bridges that just refused a move, flashing once.
   property var refusing: []
@@ -244,6 +267,21 @@ Item {
           color: Util.alpha(root.colors.pencil, root.dragSpan === span.index ? 0.9 : 0.45)
         }
 
+        // The line of sight to a facing island: dotted pencil, fainter and
+        // sparser where no further bridge can go.
+        Stroke {
+          readonly property var open: root.near.spans[span.index]
+
+          visible: open !== undefined && span.total === 0 && span.block === 0 && root.dragSpan !== span.index
+          horizontal: span.horizontal
+          length: span.length
+          thickness: Math.max(2, 3.4 * root.unit)
+          dashed: true
+          dash: thickness
+          gap: Math.max(4, (open ? 8 : 17) * root.unit)
+          color: Util.alpha(root.colors.ink, open ? 0.62 : 0.26)
+        }
+
         // A block: a guide line between the two islands it separates, and an X.
         Stroke {
           visible: span.block > 0 && !root.solved
@@ -331,6 +369,19 @@ Item {
           border.width: Math.max(1.5, 2.4 * root.unit)
           border.color: root.colors.error
           antialiasing: true
+        }
+
+        // A facing island that could still take a bridge from the one
+        // pointed at.
+        Loader {
+          anchors.centerIn: parent
+          active: root.near.islands[island.index] === true
+          sourceComponent: DashRing {
+            radius: 37 * root.unit
+            thickness: Math.max(1.2, 1.8 * root.unit)
+            color: root.colors.pencil
+            pattern: [3, 2.4]
+          }
         }
 
         // The hint's halo round an island.

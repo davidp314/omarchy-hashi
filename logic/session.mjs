@@ -17,7 +17,7 @@
 
 import { makeBoard } from "../engine/board.mjs"
 import { newState, setBridge, setBlock, isSolved } from "../engine/engine.mjs"
-import { tryParseId } from "../engine/ids.mjs"
+import { tryParseId, PLAYABLE } from "../engine/ids.mjs"
 
 // A long game's undo stack is written to disk on every move; past this the
 // oldest steps are let go.
@@ -323,4 +323,68 @@ export function unpackSession(saved) {
   session.solved = isSolved(got.board, state)
   if (session.solved) session.branch = null
   return { session: session, board: got.board }
+}
+
+// ---------------------------------------------------------- saved puzzles
+//
+// Kept only when the player asks, as dealt (no bridges), newest first, until
+// removed. An entry is { puzzle, savedAt }, the puzzle as packPuzzle() wrote
+// it, so dealing one again needs no generating.
+
+export const SAVED_MAX = 60
+
+export function savedEntry(puzzle, now) {
+  return { puzzle: packPuzzle(puzzle), savedAt: now }
+}
+
+export function isSaved(saved, id) {
+  return saved.some((e) => e.puzzle.id === id)
+}
+
+export function withSaved(saved, item) {
+  return [item].concat(withoutSaved(saved, item.puzzle.id)).slice(0, SAVED_MAX)
+}
+
+export function withoutSaved(saved, id) {
+  return saved.filter((e) => e.puzzle.id !== id)
+}
+
+// The entries of a list read from disk that really are puzzles, each once.
+export function unpackSaved(list) {
+  const out = []
+  if (!Array.isArray(list)) return out
+  for (const item of list.slice(0, SAVED_MAX * 2)) {
+    const got = unpackPuzzle(item && item.puzzle)
+    if (!got || isSaved(out, got.puzzle.id)) continue
+    const at = item.savedAt
+    out.push({ puzzle: packPuzzle(got.puzzle), savedAt: Number.isFinite(at) && at > 0 ? at : 0 })
+    if (out.length === SAVED_MAX) break
+  }
+  return out
+}
+
+// --------------------------------------------------------------- typed ids
+
+// What a typed puzzle id asks for: { grid, difficulty, seed }, or { error }
+// naming why not: "id.bad" for something that is not an id, "id.size" for a
+// board this game does not play.
+export function requestFromId(text) {
+  const parsed = tryParseId(String(text || "").slice(0, 64))
+  if (!parsed) return { error: "id.bad" }
+  const rows = parsed.grid.rows
+  const cols = parsed.grid.cols
+  if (rows < PLAYABLE.min || rows > PLAYABLE.max || cols < PLAYABLE.min || cols > PLAYABLE.max) return { error: "id.size" }
+  return { grid: { rows: rows, cols: cols }, difficulty: parsed.difficulty, seed: parsed.seed }
+}
+
+// --------------------------------------------------------------- the timer
+
+// "0:07", "12:30", "1:02:03".
+export function formatElapsed(ms) {
+  const total = Math.max(0, Math.floor((Number.isFinite(ms) ? ms : 0) / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const two = (n) => (n < 10 ? "0" : "") + n
+  return h > 0 ? h + ":" + two(m) + ":" + two(s) : m + ":" + two(s)
 }

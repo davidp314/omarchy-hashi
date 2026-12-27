@@ -13,8 +13,7 @@ import "logic/view.mjs" as View
 // Panel.qml gives it a window and a file; nothing here knows about either, so
 // tests/ can run it with no shell at all.
 //
-// The rules live in engine/ (generated from the Hashi web app) and the moves
-// in logic/session.mjs. This file turns keys and clicks into those moves and
+// The rules live in engine/ and the moves in logic/session.mjs. This file turns keys and clicks into those moves and
 // keeps what is shown in step: `session` is replaced, never changed in place,
 // and every replacement goes through commit().
 FocusScope {
@@ -54,9 +53,69 @@ FocusScope {
   property string sheet: ""
   property string shownSheet: "new"
   onSheetChanged: if (sheet !== "") shownSheet = sheet
+  // In the New puzzle sheet: the row the keys are on (0 size, 1 rows,
+  // 2 columns, 3 difficulty, 4 the saved shelf), the saved puzzle chosen, and
+  // what is wrong with the id that was typed (a key into i18n/).
+  property int sheetRow: 0
+  property int savedIndex: 0
+  property string idError: ""
   property bool dealing: false
   property int request: 0
+  // What the worker was last asked for; `counted` is whether it uses up the
+  // next number of its size and difficulty (a typed id does not).
+  property var asked: null
   property var sea: []
+
+  // The options. Show neighbours is on from the start; the others are off.
+  property bool showNeighbours: true
+  property bool showTimer: false
+  property bool sound: false
+
+  // Puzzles kept with Save: [{ puzzle, savedAt }], newest first.
+  property var saved: []
+  readonly property bool isSaved: !!session && Session.isSaved(saved, session.puzzle.id)
+
+  // The clock runs while the window is open on an unsolved puzzle, whether
+  // or not it is shown, and is kept with the game. Nothing ticks unless it
+  // is shown: the time is worked out from when the clock last started.
+  property bool active: true
+  property real elapsedBase: 0
+  property real runningSince: 0
+  property string clockText: "0:00"
+  readonly property bool clockRunning: ready && active && !!session && !solved && !dealing
+  onClockRunningChanged: {
+    var now = Date.now()
+    if (clockRunning) {
+      runningSince = now
+    } else if (runningSince > 0) {
+      elapsedBase += now - runningSince
+      runningSince = 0
+    }
+    clockText = Session.formatElapsed(elapsed())
+  }
+
+  function elapsed() {
+    return elapsedBase + (runningSince > 0 ? Date.now() - runningSince : 0)
+  }
+
+  Timer {
+    interval: 1000
+    repeat: true
+    triggeredOnStart: true
+    running: root.clockRunning && root.showTimer
+    onTriggered: root.clockText = Session.formatElapsed(root.elapsed())
+  }
+
+  // Loaded only while sound is on, so with it off no audio stream is opened.
+  Loader {
+    id: sounds
+    active: root.sound
+    source: "ui/Sounds.qml"
+  }
+
+  function play(name) {
+    if (sounds.item) sounds.item.play(name)
+  }
 
   readonly property var sizes: [5, 7, 9, 11, 13, 16, 20]
   readonly property var difficulties: Ids.offeredDifficulties({ rows: nextRows, cols: nextCols })
@@ -98,8 +157,9 @@ FocusScope {
 
   // ------------------------------------------------------------ the moves
 
-  // Every change to the game ends here.
-  function commit(next, note) {
+  // Every change to the game ends here. `note` is a line to show for it and
+  // `effect` the sound it makes, both optional.
+  function commit(next, note, effect) {
     var wasSolved = solved
     session = next
     view = View.derive(board, next)
@@ -108,8 +168,11 @@ FocusScope {
     if (next.solved && !wasSolved) {
       var origin = next.last >= 0 ? View.spanMid(board, next.last) : { x: board.bounds.w / 2, y: board.bounds.h / 2 }
       sea = View.seaPatches(board, next.puzzle.id, origin)
-      say("note.solved")
+      if (showTimer) say("note.solvedIn", [Session.formatElapsed(elapsed())])
+      else say("note.solved")
+      play("win")
     } else {
+      if (effect) play(effect)
       if (!next.solved) sea = []
       if (note) say(note)
       else if (next.branch) say("note.branch")
@@ -126,12 +189,12 @@ FocusScope {
       say("note.refused", [], true)
       return
     }
-    commit(Session.moved(session, board, next, span))
+    commit(Session.moved(session, board, next, span), "", "bridge")
   }
 
   function block(span) {
     if (!playable || span < 0) return
-    commit(Session.moved(session, board, Engine.toggleBlock(board, session.state, span), span))
+    commit(Session.moved(session, board, Engine.toggleBlock(board, session.state, span), span), "", "block")
   }
 
   function undo() {
@@ -197,7 +260,7 @@ FocusScope {
     if (stage === 3) {
       var placed = Session.applyHint(board, session.state, hint)
       var next = Session.moved(session, board, placed.state, placed.last)
-      if (next) commit(next)
+      if (next) commit(next, "", "bridge")
       else clearHint()
     }
   }
@@ -237,19 +300,28 @@ FocusScope {
     return seed >= 1 ? seed : 1
   }
 
-  function deal() {
+  // Ask the worker for a puzzle: the one the sheet describes, or `wanted`
+  // ({ grid, difficulty, seed }, from a typed id).
+  function deal(wanted) {
     if (dealing) return
-    sheet = ""
+    asked = wanted
+      ? { grid: wanted.grid, difficulty: wanted.difficulty, seed: wanted.seed, counted: false }
+      : { grid: { rows: nextRows, cols: nextCols }, difficulty: nextDifficulty, seed: nextSeed(), counted: true }
+    closeSheet()
     dealing = true
     request++
     clearHint()
     say("note.dealing")
-    worker.sendMessage({
-      request: request,
-      grid: { rows: nextRows, cols: nextCols },
-      difficulty: nextDifficulty,
-      seed: nextSeed(),
-    })
+    worker.sendMessage({ request: request, grid: asked.grid, difficulty: asked.difficulty, seed: asked.seed })
+  }
+
+  function dealId(text) {
+    var wanted = Session.requestFromId(text)
+    if (wanted.error) {
+      idError = wanted.error
+      return
+    }
+    deal(wanted)
   }
 
   function dealt(message) {
@@ -261,19 +333,67 @@ FocusScope {
       say("note.failed", [], true)
       return
     }
-    var used = Object.assign({}, seeds)
-    used[seedKey(nextRows, nextCols, nextDifficulty)] = got.puzzle.seed + 1
-    seeds = used
-    take(Session.newSession(got.puzzle, got.board), got.board)
+    if (asked && asked.counted) {
+      var used = Object.assign({}, seeds)
+      used[seedKey(asked.grid.rows, asked.grid.cols, asked.difficulty)] = got.puzzle.seed + 1
+      seeds = used
+    }
+    take(Session.newSession(got.puzzle, got.board), got.board, 0)
     if (got.puzzle.gradedAs !== got.puzzle.difficulty) {
       say("note.graded", [strings.t("difficulty." + got.puzzle.difficulty), strings.t("difficulty." + got.puzzle.gradedAs)])
     }
     changed()
   }
 
+  // ------------------------------------------------------- saved puzzles
+
+  function toggleSave() {
+    if (!session) return
+    var id = session.puzzle.id
+    if (Session.isSaved(saved, id)) {
+      saved = Session.withoutSaved(saved, id)
+      say("note.unsaved")
+    } else {
+      saved = Session.withSaved(saved, Session.savedEntry(session.puzzle, Date.now()))
+      say("note.saved")
+    }
+    savedIndex = 0
+    changed()
+  }
+
+  function dealSaved(index) {
+    if (dealing || index < 0 || index >= saved.length) return
+    var got = Session.unpackPuzzle(saved[index].puzzle)
+    if (!got) return
+    closeSheet()
+    take(Session.newSession(got.puzzle, got.board), got.board, 0)
+    changed()
+  }
+
+  function removeSaved(index) {
+    if (index < 0 || index >= saved.length) return
+    saved = Session.withoutSaved(saved, saved[index].puzzle.id)
+    savedIndex = Math.max(0, Math.min(savedIndex, saved.length - 1))
+    if (saved.length === 0 && sheetRow === 4) sheetRow = 3
+    changed()
+  }
+
+  // -------------------------------------------------------------- options
+
+  function toggleOption(name) {
+    if (name === "neighbours") showNeighbours = !showNeighbours
+    else if (name === "timer") showTimer = !showTimer
+    else if (name === "sound") sound = !sound
+    else return
+    var on = name === "neighbours" ? showNeighbours : name === "timer" ? showTimer : sound
+    say("note." + name + (on ? ".on" : ".off"))
+    changed()
+  }
+
   // Put a session on the board, new or read back from disk.
-  function take(next, nextBoard) {
+  function take(next, nextBoard, elapsedMs) {
     clearHint()
+    elapsedBase = elapsedMs > 0 ? elapsedMs : 0
     cursor = -1
     armed = false
     sea = []
@@ -282,18 +402,53 @@ FocusScope {
     session = next
     if (next.solved) sea = View.seaPatches(nextBoard, next.puzzle.id, { x: nextBoard.bounds.w / 2, y: nextBoard.bounds.h / 2 })
     say(next.solved ? "note.solved" : next.branch ? "note.branch" : "")
+    runningSince = clockRunning ? Date.now() : 0
+    clockText = Session.formatElapsed(elapsed())
   }
 
-  function setSize(size) {
-    nextRows = size
-    nextCols = size
+  // ------------------------------------------------------------ the sheet
+
+  function openNew() {
+    if (dealing) return
+    sheetRow = 0
+    savedIndex = 0
+    idError = ""
+    sheet = "new"
+  }
+
+  function closeSheet() {
+    sheet = ""
+    idError = ""
+    newSheet.blur()
+  }
+
+  // Left and right on the sheet's current row.
+  function adjust(by) {
+    if (sheetRow === 0) stepSize(by)
+    else if (sheetRow === 1) setSize(nextRows + by, nextCols)
+    else if (sheetRow === 2) setSize(nextRows, nextCols + by)
+    else if (sheetRow === 3) stepDifficulty(by)
+    else savedIndex = Math.max(0, Math.min(saved.length - 1, savedIndex + by))
+  }
+
+  function setSize(rows, cols) {
+    nextRows = Math.max(Ids.PLAYABLE.min, Math.min(Ids.PLAYABLE.max, rows))
+    nextCols = Math.max(Ids.PLAYABLE.min, Math.min(Ids.PLAYABLE.max, cols))
     if (difficulties.indexOf(nextDifficulty) === -1) nextDifficulty = difficulties[difficulties.length - 1]
   }
 
+  // To the next square preset up or down, from wherever the size is now.
   function stepSize(by) {
-    var at = sizes.indexOf(nextRows)
-    if (at === -1) at = sizes.indexOf(9)
-    setSize(sizes[Math.max(0, Math.min(sizes.length - 1, at + by))])
+    var side = Math.max(nextRows, nextCols)
+    var at = -1
+    for (var i = 0; i < sizes.length; i++) {
+      if (by > 0 ? sizes[i] > side || (sizes[i] === side && nextRows !== nextCols) : sizes[i] < side) {
+        at = i
+        if (by > 0) break
+      }
+    }
+    if (at >= 0) setSize(sizes[at], sizes[at])
+    else if (nextRows !== nextCols) setSize(side, side)
   }
 
   function stepDifficulty(by) {
@@ -304,39 +459,52 @@ FocusScope {
   // -------------------------------------------------- to the file and back
 
   function snapshot() {
+    var current = session ? Session.packSession(session) : null
+    if (current) current.elapsed = Math.round(elapsed())
     return JSON.stringify({
       v: 1,
+      settings: { neighbours: showNeighbours, timer: showTimer, sound: sound },
       next: { rows: nextRows, cols: nextCols, difficulty: nextDifficulty },
       seeds: seeds,
-      current: session ? Session.packSession(session) : null,
+      current: current,
+      saved: saved,
     })
   }
 
   // Read a saved game. The file is checked before it is believed, and an
   // unreadable one is simply a first run: a puzzle is dealt.
   function restore(text) {
-    var saved = null
+    var kept = null
     try {
-      if (typeof text === "string" && text.length > 0 && text.length < 8000000) saved = JSON.parse(text)
+      if (typeof text === "string" && text.length > 0 && text.length < 8000000) kept = JSON.parse(text)
     } catch (e) {
-      saved = null
+      kept = null
     }
-    if (saved && typeof saved === "object") {
-      var next = saved.next
-      if (next && sizes.indexOf(next.rows) !== -1 && next.cols === next.rows) {
-        nextRows = next.rows
-        nextCols = next.cols
+    if (kept && typeof kept === "object") {
+      var options = kept.settings
+      if (options && typeof options === "object") {
+        if (typeof options.neighbours === "boolean") showNeighbours = options.neighbours
+        if (typeof options.timer === "boolean") showTimer = options.timer
+        if (typeof options.sound === "boolean") sound = options.sound
+      }
+      var next = kept.next
+      if (next && Ids.checkPlayable({ rows: next.rows, cols: next.cols }) === null) {
+        setSize(next.rows, next.cols)
         if (difficulties.indexOf(next.difficulty) !== -1) nextDifficulty = next.difficulty
       }
       var counted = ({})
-      var names = saved.seeds && typeof saved.seeds === "object" ? Object.keys(saved.seeds).slice(0, 200) : []
+      var names = kept.seeds && typeof kept.seeds === "object" ? Object.keys(kept.seeds).slice(0, 800) : []
       for (var i = 0; i < names.length; i++) {
-        var seed = saved.seeds[names[i]]
+        var seed = kept.seeds[names[i]]
         if (/^\d{1,2}x\d{1,2}:[a-z]{4,6}$/.test(names[i]) && Number.isSafeInteger(seed) && seed >= 1) counted[names[i]] = seed
       }
       seeds = counted
-      var got = Session.unpackSession(saved.current)
-      if (got) take(got.session, got.board)
+      saved = Session.unpackSaved(kept.saved)
+      var got = Session.unpackSession(kept.current)
+      if (got) {
+        var spent = kept.current.elapsed
+        take(got.session, got.board, Number.isFinite(spent) && spent > 0 && spent < 8.64e9 ? spent : 0)
+      }
     }
     ready = true
     if (!session) deal()
@@ -380,16 +548,26 @@ FocusScope {
     var direction = key === Qt.Key_Up ? 0 : key === Qt.Key_Right ? 1 : key === Qt.Key_Down ? 2 : key === Qt.Key_Left ? 3 : -1
 
     if (sheet === "keys") {
-      sheet = ""
+      // The options answer to their keys here too; anything else closes it.
+      if (key === Qt.Key_V) toggleOption("neighbours")
+      else if (key === Qt.Key_T) toggleOption("timer")
+      else if (key === Qt.Key_M) toggleOption("sound")
+      else closeSheet()
       return true
     }
     if (sheet === "new") {
-      if (key === Qt.Key_Escape || key === Qt.Key_N) sheet = ""
-      else if (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space) deal()
-      else if (direction === 1) stepSize(I18n.rightToLeft ? -1 : 1)
-      else if (direction === 3) stepSize(I18n.rightToLeft ? 1 : -1)
-      else if (direction === 0) stepDifficulty(-1)
-      else if (direction === 2) stepDifficulty(1)
+      var sideways = direction === 1 ? 1 : direction === 3 ? -1 : 0
+      if (I18n.rightToLeft) sideways = -sideways
+      if (key === Qt.Key_Escape || key === Qt.Key_N) closeSheet()
+      else if (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space) {
+        if (sheetRow === 4) dealSaved(savedIndex)
+        else deal()
+      }
+      else if (key === Qt.Key_Tab || key === Qt.Key_I) newSheet.focusId()
+      else if (direction === 0) sheetRow = Math.max(0, sheetRow - 1)
+      else if (direction === 2) sheetRow = Math.min(saved.length > 0 ? 4 : 3, sheetRow + 1)
+      else if (sideways !== 0) adjust(sideways)
+      else if ((key === Qt.Key_Delete || key === Qt.Key_Backspace) && sheetRow === 4) removeSaved(savedIndex)
       else return false
       return true
     }
@@ -428,7 +606,19 @@ FocusScope {
       if (playable && cursor >= 0) armed = !armed
       return true
     case Qt.Key_N:
-      if (!dealing) sheet = "new"
+      openNew()
+      return true
+    case Qt.Key_S:
+      toggleSave()
+      return true
+    case Qt.Key_V:
+      toggleOption("neighbours")
+      return true
+    case Qt.Key_T:
+      toggleOption("timer")
+      return true
+    case Qt.Key_M:
+      toggleOption("sound")
       return true
     case Qt.Key_Question:
     case Qt.Key_Slash:
@@ -445,7 +635,14 @@ FocusScope {
   }
 
   focus: true
+  // While an id is being typed the keys are the field's: what it does not
+  // use (up, down, letters its validator refuses) must not play the game.
+  readonly property bool typing: newSheet.typing
   Keys.onPressed: function(event) {
+    if (root.typing) {
+      event.accepted = true
+      return
+    }
     if (root.handleKey(event.key, (event.modifiers & Qt.ShiftModifier) !== 0, (event.modifiers & Qt.ControlModifier) !== 0))
       event.accepted = true
   }
@@ -500,12 +697,23 @@ FocusScope {
     }
 
     Label {
+      id: clock
+      anchors.right: progress.visible ? progress.left : parent.right
+      anchors.rightMargin: progress.visible ? Style.spacing.huge : 0
+      anchors.baseline: progress.baseline
+      visible: root.showTimer && !!root.session && heading.width + implicitWidth + Style.spacing.huge <= header.width
+      text: root.clockText
+      color: pal.quiet
+      font.pixelSize: Style.font.subtitle
+    }
+
+    Label {
       id: progress
       anchors.right: parent.right
       anchors.baseline: parent.verticalCenter
       anchors.baselineOffset: Math.round(title.font.pixelSize * 0.36)
       // The first thing to go when the window is narrow.
-      visible: !!root.view && heading.width + implicitWidth + Style.spacing.huge <= header.width
+      visible: !!root.view && heading.width + implicitWidth + Style.spacing.huge * 2 + (root.showTimer ? clock.implicitWidth : 0) <= header.width
       text: root.view
         ? strings.tn("header.progress", root.view.total)
             .arg(I18n.formatNumber(root.view.met))
@@ -536,6 +744,7 @@ FocusScope {
     solved: root.solved
     sea: root.sea
     interactive: root.playable
+    neighbours: root.showNeighbours
     opacity: root.dealing ? 0.35 : 1
 
     Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
@@ -566,10 +775,13 @@ FocusScope {
         id: noteLine
         anchors.verticalCenter: parent.verticalCenter
         width: Math.min(implicitWidth, note.width - (rewindLink.visible ? rewindLink.width + noteRow.spacing : 0))
-        text: root.noteKey === "" ? ""
-          : root.noteKey === "text" ? root.noteText
-          : root.noteArgs.length === 2 ? strings.t(root.noteKey).arg(root.noteArgs[0]).arg(root.noteArgs[1])
-          : strings.t(root.noteKey)
+        text: {
+          if (root.noteKey === "") return ""
+          if (root.noteKey === "text") return root.noteText
+          var line = strings.t(root.noteKey)
+          for (var i = 0; i < root.noteArgs.length; i++) line = line.arg(root.noteArgs[i])
+          return line
+        }
         color: root.noteAlert ? pal.error : root.solved ? pal.accent : pal.quiet
         font.pixelSize: Style.font.subtitle
         horizontalAlignment: Text.AlignHCenter
@@ -662,6 +874,13 @@ FocusScope {
       onClicked: root.startOver()
     }
     Tool {
+      text: strings.t(root.isSaved ? "tool.saved" : "tool.save")
+      tooltipText: strings.t(root.isSaved ? "tip.saved" : "tip.save")
+      available: !!root.session && !root.dealing
+      active: root.isSaved
+      onClicked: root.toggleSave()
+    }
+    Tool {
       text: strings.t("tool.keys")
       tooltipText: strings.t("tip.keys")
       onClicked: root.sheet = "keys"
@@ -672,7 +891,7 @@ FocusScope {
       bordered: true
       selected: root.solved
       available: !root.dealing
-      onClicked: root.sheet = "new"
+      onClicked: root.openNew()
     }
   }
 
@@ -692,7 +911,7 @@ FocusScope {
       anchors.fill: parent
       hoverEnabled: true
       acceptedButtons: Qt.AllButtons
-      onClicked: root.sheet = ""
+      onClicked: root.closeSheet()
       onWheel: function(wheel) { wheel.accepted = true }
     }
 
@@ -700,13 +919,15 @@ FocusScope {
       id: card
 
       anchors.centerIn: parent
-      width: Math.min(parent.width - root.gutter * 2, (root.shownSheet === "keys" ? keysSheet.width : newSheet.implicitWidth) + root.gutter * 3)
+      width: (root.shownSheet === "keys" ? keysSheet.width : newSheet.implicitWidth) + root.gutter * 3
       height: (root.shownSheet === "keys" ? keysSheet.implicitHeight : newSheet.implicitHeight) + root.gutter * 3
       radius: Style.cornerRadius
       color: pal.page
       border.width: 1
       border.color: pal.rule
-      scale: root.sheet !== "" ? 1 : 0.97
+      // A sheet taller than a small window is shown smaller, not cut off.
+      readonly property real fit: Math.min(1, (scrim.height - root.gutter) / Math.max(1, height), (scrim.width - root.gutter) / Math.max(1, width))
+      scale: fit * (root.sheet !== "" ? 1 : 0.97)
 
       Behavior on scale {
         NumberAnimation { duration: Style.duration(160); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
@@ -715,147 +936,25 @@ FocusScope {
       // Clicks on the card are not clicks on the scrim.
       MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
 
-      Column {
+      NewSheet {
         id: newSheet
 
         anchors.centerIn: parent
         visible: root.shownSheet === "new"
-        spacing: Style.spacing.huge
-
-        Label {
-          text: strings.t("new.title")
-          color: pal.ink
-          font.pixelSize: Style.font.heading
-          font.weight: Font.DemiBold
-        }
-
-        Column {
-          spacing: Style.spacing.md
-
-          Label { text: strings.t("new.size"); color: pal.quiet; font.pixelSize: Style.font.bodySmall }
-
-          Row {
-            spacing: Style.spacing.sm
-
-            Repeater {
-              model: root.sizes
-
-              Button {
-                required property int modelData
-                text: I18n.formatNumber(modelData)
-                bordered: true
-                selected: root.nextRows === modelData
-                width: Math.max(implicitWidth, Style.space(40))
-                onClicked: root.setSize(modelData)
-              }
-            }
-          }
-        }
-
-        Column {
-          spacing: Style.spacing.md
-
-          Label { text: strings.t("new.difficulty"); color: pal.quiet; font.pixelSize: Style.font.bodySmall }
-
-          Row {
-            spacing: Style.spacing.sm
-
-            Repeater {
-              model: root.difficulties
-
-              Button {
-                required property string modelData
-                text: strings.t("difficulty." + modelData)
-                bordered: true
-                selected: root.nextDifficulty === modelData
-                onClicked: root.nextDifficulty = modelData
-              }
-            }
-          }
-        }
-
-        Label {
-          text: strings.t("header.puzzle")
-            .arg(I18n.formatNumber(root.nextRows))
-            .arg(I18n.formatNumber(root.nextCols))
-            .arg(strings.t("difficulty." + root.nextDifficulty))
-            .arg(I18n.formatNumber(root.nextSeed()))
-          color: pal.ink
-          font.pixelSize: Style.font.subtitle
-        }
-
-        Row {
-          spacing: Style.spacing.sm
-
-          Button {
-            text: strings.t("new.deal")
-            bordered: true
-            selected: true
-            onClicked: root.deal()
-          }
-          Button {
-            text: strings.t("new.cancel")
-            onClicked: root.sheet = ""
-          }
-        }
-
-        Label {
-          text: strings.t("new.keys")
-          color: pal.quiet
-          font.pixelSize: Style.font.caption
-        }
+        game: root
+        strings: strings
+        colors: pal
       }
 
-      Column {
+      HelpSheet {
         id: keysSheet
 
         anchors.centerIn: parent
         visible: root.shownSheet === "keys"
         width: Math.min(Style.space(470), scrim.width - root.gutter * 5)
-        spacing: Style.spacing.huge
-
-        Label {
-          text: strings.t("keys.title")
-          color: pal.ink
-          font.pixelSize: Style.font.heading
-          font.weight: Font.DemiBold
-        }
-
-        Label {
-          width: parent.width
-          text: strings.t("keys.rules")
-          color: pal.quiet
-          wrapMode: Text.WordWrap
-          lineHeight: 1.25
-        }
-
-        Column {
-          width: parent.width
-          spacing: Style.spacing.md
-
-          Repeater {
-            model: ["mouse.click", "mouse.drag", "mouse.right", "arrows", "shift", "x", "z", "h", "c", "b", "n", "esc"]
-
-            Row {
-              id: keyRow
-
-              required property string modelData
-              spacing: Style.spacing.xxl
-
-              Label {
-                width: Style.space(170)
-                text: strings.t("keys." + keyRow.modelData)
-                color: pal.ink
-              }
-              Label {
-                width: keysSheet.width - Style.space(170) - keyRow.spacing
-                text: strings.t("keys." + keyRow.modelData + ".does")
-                color: pal.quiet
-                wrapMode: Text.WordWrap
-              }
-            }
-          }
-        }
+        game: root
+        strings: strings
+        colors: pal
       }
     }
   }

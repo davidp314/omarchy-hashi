@@ -189,3 +189,59 @@ test("what is not a puzzle is not believed", () => {
   const notArray = bad((p) => { p.undo = { length: 5 } })
   assert.equal(notArray.session.undo.length, 0)
 })
+
+test("saved puzzles: newest first, each once, removable, and checked when read back", () => {
+  const a = fresh(7, "easy", 1).puzzle
+  const b = fresh(7, "easy", 2).puzzle
+  let saved = Session.withSaved([], Session.savedEntry(a, 1000))
+  saved = Session.withSaved(saved, Session.savedEntry(b, 2000))
+  assert.deepEqual(saved.map((e) => e.puzzle.id), [b.id, a.id])
+  assert.ok(Session.isSaved(saved, a.id))
+  saved = Session.withSaved(saved, Session.savedEntry(a, 3000))
+  assert.deepEqual(saved.map((e) => e.puzzle.id), [a.id, b.id])
+  assert.equal(saved[0].savedAt, 3000)
+  assert.deepEqual(Session.withoutSaved(saved, a.id).map((e) => e.puzzle.id), [b.id])
+
+  // A saved puzzle deals again exactly as it was.
+  const back = Session.unpackPuzzle(JSON.parse(JSON.stringify(saved[0].puzzle)))
+  assert.equal(text(back.puzzle.solution), text(a.solution))
+
+  const dirty = JSON.parse(JSON.stringify(saved)).concat([
+    { puzzle: { id: "<img src=x>" }, savedAt: 5 }, null, "x", saved[0], { puzzle: saved[1].puzzle, savedAt: "soon" },
+  ])
+  const clean = Session.unpackSaved(dirty)
+  assert.deepEqual(clean.map((e) => e.puzzle.id), [a.id, b.id])
+  assert.deepEqual(Session.unpackSaved("nope"), [])
+
+  let many = []
+  for (let i = 0; i < Session.SAVED_MAX + 5; i++) {
+    const e = Session.savedEntry(a, i)
+    e.puzzle.id = "h7x7-easy-" + (100 + i)
+    many = Session.withSaved(many, e)
+  }
+  assert.equal(many.length, Session.SAVED_MAX)
+})
+
+test("a typed id is a request, or a reason", () => {
+  assert.deepEqual(Session.requestFromId(" H9x9-Hard-12 "), { grid: { rows: 9, cols: 9 }, difficulty: "hard", seed: 12 })
+  assert.deepEqual(Session.requestFromId("h6x14-easy-3"), { grid: { rows: 6, cols: 14 }, difficulty: "easy", seed: 3 })
+  assert.equal(Session.requestFromId("h9x9-expert-1").difficulty, "expert")
+  assert.deepEqual(Session.requestFromId("nine by nine"), { error: "id.bad" })
+  assert.deepEqual(Session.requestFromId(""), { error: "id.bad" })
+  assert.deepEqual(Session.requestFromId(null), { error: "id.bad" })
+  assert.deepEqual(Session.requestFromId("h4x9-easy-1"), { error: "id.size" })
+  assert.deepEqual(Session.requestFromId("h9x21-easy-1"), { error: "id.size" })
+  assert.deepEqual(Session.requestFromId("h9x9-hard-12" + "0".repeat(80)), { error: "id.bad" })
+  // The request makes the very puzzle the id names.
+  const r = Session.requestFromId("h7x7-medium-3")
+  assert.equal(generate(r).id, "h7x7-medium-3")
+})
+
+test("the timer's text", () => {
+  assert.equal(Session.formatElapsed(0), "0:00")
+  assert.equal(Session.formatElapsed(7999), "0:07")
+  assert.equal(Session.formatElapsed(750000), "12:30")
+  assert.equal(Session.formatElapsed(3723000), "1:02:03")
+  assert.equal(Session.formatElapsed(-5), "0:00")
+  assert.equal(Session.formatElapsed(NaN), "0:00")
+})
