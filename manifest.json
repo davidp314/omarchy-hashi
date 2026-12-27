@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "davidp.hashi",
+  "name": "Hashi",
+  "version": "0.1.0",
+  "author": "davidp314",
+  "license": "MIT",
+  "description": "Hashiwokakero (Bridges) in an ordinary window: join the numbered islands with bridges. Any size from 5 to 20, three difficulties, every puzzle generated on the spot and proven to have exactly one answer, with hints that explain themselves, a what-if ink and unlimited undo. Coloured from the theme, playable entirely from the keyboard. Toggle with: omarchy-shell shell toggle davidp.hashi",
+  "keywords": ["game", "puzzle", "hashi", "hashiwokakero", "bridges", "logic"],
+  "kinds": ["panel", "bar-widget"],
+  "entryPoints": {
+    "panel": "Panel.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Hashi",
+    "description": "Bar icon that opens the Hashi puzzle",
+    "category": "Fun",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

@@ -1,0 +1,149 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
+
+// Hashi for omarchy-shell. The shell host summons and dismisses it:
+//
+//   omarchy-shell shell toggle davidp.hashi
+//
+// It calls open(payload) and close() and reads `opened`. This file is only
+// the window and the file the game is kept in; the game is Game.qml.
+//
+// Nothing is kept loaded. Closing the window lets the host destroy this
+// instance, so a closed game costs the shell nothing; the puzzle in hand, its
+// undo stack and the settings live in one JSON file, written a moment after
+// each move and again on close, and read back on the next open.
+//
+// The window is a FloatingWindow, which is to say an ordinary window rather
+// than a layer over the desktop: Hyprland tiles it, focuses it and closes it
+// like any other, and the board fits itself to whatever size it is given.
+Item {
+  id: root
+
+  readonly property string selfId: "davidp.hashi"
+
+  property bool opened: false
+  // Injected by the host once the Loader resolves.
+  property var shell: null
+  property var manifest: null
+
+  readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/" + selfId
+  readonly property string statePath: stateDir + "/state.json"
+  property bool stateDirReady: false
+  property bool unsaved: false
+
+  function open(payloadJson) {
+    root.opened = true
+    Qt.callLater(function() { game.forceActiveFocus() })
+  }
+
+  function close() {
+    if (!root.opened) return
+    root.opened = false
+    root.save()
+    // Keep the host's idea of what is open honest when the window was closed
+    // from the compositor rather than by the host.
+    if (root.shell && typeof root.shell.hide === "function") root.shell.hide(root.selfId)
+  }
+
+  function toggle() {
+    if (root.opened) root.close()
+    else root.open("")
+  }
+
+  function save() {
+    saveSoon.stop()
+    if (!root.unsaved || !game.ready || !root.stateDirReady) return
+    root.unsaved = false
+    stateFile.setText(game.snapshot())
+  }
+
+  Process {
+    id: makeStateDir
+    command: ["mkdir", "-p", root.stateDir]
+    onExited: root.stateDirReady = true
+  }
+
+  Component.onCompleted: makeStateDir.running = true
+  // A hot reload of the plugin destroys an open game without closing it.
+  Component.onDestruction: {
+    try { root.save() } catch (e) { console.warn("hashi: could not save on the way out: " + e) }
+  }
+
+  FileView {
+    id: stateFile
+    // No path until its directory exists, so the first read is the real one.
+    path: root.stateDirReady ? root.statePath : ""
+    atomicWrites: true
+    blockWrites: true
+    watchChanges: false
+    printErrors: false
+    onLoaded: if (!game.ready) game.restore(text())
+    // No file yet is a first run.
+    onLoadFailed: if (!game.ready) game.restore("")
+    onSaveFailed: function(error) { console.warn("hashi: could not save the game to " + root.statePath + ": " + error) }
+  }
+
+  // One write a moment after the last move, not one a move.
+  Timer {
+    id: saveSoon
+    interval: 700
+    onTriggered: root.save()
+  }
+
+  // A scripted hand on the same keys the fingers press, and a way to ask how
+  // the game stands:
+  //
+  //   omarchy-shell davidp.hashi status
+  //   omarchy-shell davidp.hashi press "Right Shift+Down h h h"
+  ShellIpc {
+    target: root.selfId
+
+    function status(): string {
+      if (!game.session) return game.dealing ? "dealing" : "no puzzle"
+      return game.session.puzzle.id + " " + game.view.met + "/" + game.view.total
+        + (game.solved ? " solved" : "") + (game.branching ? " what-if" : "")
+    }
+
+    function press(keys: string): string {
+      var names = String(keys || "").split(/\s+/)
+      for (var i = 0; i < names.length && i < 200; i++) {
+        var parts = names[i].split("+")
+        var name = parts[parts.length - 1]
+        if (name === "") continue
+        var key = name.length === 1 ? name.toUpperCase().charCodeAt(0) : Qt["Key_" + name]
+        if (name === "?") key = Qt.Key_Question
+        if (key === undefined) return "no key named " + name
+        game.handleKey(key, parts.indexOf("Shift") !== -1, parts.indexOf("Ctrl") !== -1)
+      }
+      return status()
+    }
+  }
+
+  FloatingWindow {
+    id: window
+
+    visible: root.opened
+    title: "Hashi"
+    color: Commons.Color.background
+    implicitWidth: Style.space(720)
+    implicitHeight: Style.space(800)
+    minimumSize: Qt.size(Style.space(420), Style.space(460))
+
+    // Closing the window from the compositor is closing the game.
+    onClosed: root.close()
+
+    Game {
+      id: game
+
+      anchors.fill: parent
+      focus: true
+      onChanged: {
+        root.unsaved = true
+        saveSoon.restart()
+      }
+    }
+  }
+}
