@@ -49,7 +49,7 @@
   "new.size": "Size",
   "new.difficulty": "Difficulty",
   "new.deal": "Deal",
-  "new.keys": "up/down choose a row · left/right change it · enter deals · tab types an id",
+  "new.keys": "up/down choose a row · left/right change it · enter deals · tab types an id · esc cancels",
   "keys.title": "How to play",
   "keys.rules": "Join the islands with bridges so each carries as many as its number. Bridges run straight, never cross, and at most two join a pair. Every island must be reachable from every other.",
   "keys.mouse.click": "click open water",
@@ -94,7 +94,7 @@
   "new.id": "Puzzle id",
   "new.saved": "Saved",
   "new.savedCaption": "%1 × %2",
-  "new.keys.saved": "left/right choose a puzzle · enter deals it · delete removes it",
+  "new.keys.saved": "left/right choose a puzzle · enter deals it · delete removes it · esc cancels",
   "id.bad": "Not a puzzle id. Try something like h9x9-hard-12.",
   "id.size": "Rows and columns each run from 5 to 20.",
   "keys.s": "s",
@@ -104,5 +104,9 @@
   "option.sound": "sound",
   "option.on": "on",
   "option.off": "off",
-  "new.savedDetail": "%1 · no. %2"
+  "new.savedDetail": "%1 · no. %2",
+  "option.mistakes": "show mistakes",
+  "note.mistakes.on": "Showing mistakes: an island that cannot be finished is ringed.",
+  "note.mistakes.off": "Mistakes hidden, except an island with too many bridges.",
+  "new.cancel": "Cancel"
 }

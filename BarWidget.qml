@@ -6,7 +6,7 @@ import qs.Ui
 // same route a keybinding would take. Nothing runs while the game is closed.
 BarWidget {
   id: root
-  moduleName: "davidp.hashi"
+  moduleName: "davidp314.hashi"
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -20,7 +20,7 @@ BarWidget {
     text: "\u{F0618}"
     tooltipText: strings.t("bar.tooltip")
     onPressed: function(mouseButton) {
-      if (root.bar) root.bar.run("omarchy-shell shell toggle davidp.hashi")
+      if (root.bar) root.bar.run("omarchy-shell shell toggle davidp314.hashi")
     }
   }
 }

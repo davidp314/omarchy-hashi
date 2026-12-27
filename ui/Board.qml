@@ -34,6 +34,10 @@ Item {
   // "Show neighbours": pointing at an island (the mouse, a drag, or the
   // keyboard cursor) shows every island it faces.
   property bool neighbours: false
+  // "Show mistakes": also ring an island that can no longer reach its number,
+  // and every island of a finished group cut off from the rest. An island
+  // with too many bridges is ringed whether this is on or not.
+  property bool mistakes: false
 
   // A click on open water; a right click or middle click; a drag out of an
   // island towards a neighbour; a plain click on an island.
@@ -353,7 +357,7 @@ Item {
         readonly property var place: root.board.islands[index]
         readonly property var look: root.view ? root.view.islands[index] : null
         readonly property bool met: !!look && look.met
-        readonly property bool over: !!look && look.over
+        readonly property bool over: !!look && (look.over || (root.mistakes && look.error))
 
         x: place.x * root.unit
         y: place.y * root.unit

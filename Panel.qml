@@ -6,7 +6,7 @@ import qs.Commons as Commons
 
 // Hashi for omarchy-shell. The shell host summons and dismisses it:
 //
-//   omarchy-shell shell toggle davidp.hashi
+//   omarchy-shell shell toggle davidp314.hashi
 //
 // It calls open(payload) and close() and reads `opened`. This file is only
 // the window and the file the game is kept in; the game is Game.qml.
@@ -22,7 +22,7 @@ import qs.Commons as Commons
 Item {
   id: root
 
-  readonly property string selfId: "davidp.hashi"
+  readonly property string selfId: "davidp314.hashi"
 
   property bool opened: false
   // Injected by the host once the Loader resolves.
@@ -96,9 +96,9 @@ Item {
   // A scripted hand on the same keys the fingers press, and a way to ask how
   // the game stands:
   //
-  //   omarchy-shell davidp.hashi status
-  //   omarchy-shell davidp.hashi press "Right Shift+Down h h h"
-  //   omarchy-shell davidp.hashi deal h9x9-hard-12
+  //   omarchy-shell davidp314.hashi status
+  //   omarchy-shell davidp314.hashi press "Right Shift+Down h h h"
+  //   omarchy-shell davidp314.hashi deal h9x9-hard-12
   ShellIpc {
     target: root.selfId
 

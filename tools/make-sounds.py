@@ -3,31 +3,45 @@
 
     tools/make-sounds.py
 
-Nothing is sampled: each is a few decaying sine partials, so the files are
-tiny, original, and can be remade or retuned here. Quiet on purpose.
+Nothing is sampled, so the files are tiny, original, and can be retuned here.
+They are there to register a click and otherwise stay out of the way: a sharp
+pencil making a dot on paper, with no note in it.
 
-  bridge.wav  a soft pen tick, for a bridge
-  block.wav   the same, lower and duller, for a "no bridge" mark
-  win.wav     a rising figure, for the last bridge
+  bridge.wav  a brief, bright brush of noise, for a bridge
+  block.wav   the same, a little longer and duller, for a "no bridge" mark
+  win.wav     two quiet plain notes, for the last bridge
 """
 
 import math
+import random
 import struct
 import wave
 from pathlib import Path
 
 RATE = 44100
 OUT = Path(__file__).resolve().parent.parent / "sounds"
+G4, C5 = 392.00, 523.25
 
 
-def tone(freq, seconds, decay, partials=((1, 1.0),), attack=0.004):
-    """A sine with overtones, a short linear attack and an exponential decay."""
+def brush(seconds, decay, low, high, seed=3):
+    """Unpitched: noise kept between two one-pole filters, dying fast.
+    `high` takes the top off (smaller is duller); `low` removes what lies
+    under the band (larger is thinner)."""
+    rng = random.Random(seed)
+    a = b = 0.0
     out = []
     for i in range(int(RATE * seconds)):
         t = i / RATE
-        env = min(1.0, t / attack) * math.exp(-t * decay)
-        out.append(env * sum(a * math.sin(2 * math.pi * freq * k * t) for k, a in partials))
+        a += high * (rng.uniform(-1, 1) - a)
+        b += low * (a - b)
+        out.append(min(1.0, t / 0.0015) * math.exp(-t * decay) * (a - b))
     return out
+
+
+def note(freq, seconds, attack=0.012):
+    """A plain sine, eased in, gone by the end."""
+    return [min(1.0, i / RATE / attack) * math.exp(-i / RATE * 5.0 / seconds) * math.sin(2 * math.pi * freq * i / RATE)
+            for i in range(int(RATE * seconds))]
 
 
 def mix(length, *placed):
@@ -43,8 +57,8 @@ def mix(length, *placed):
 
 def write(name, samples, level):
     peak = max(abs(v) for v in samples) or 1.0
-    # A few milliseconds of fade so the file never ends on a click.
-    tail = int(RATE * 0.01)
+    # A short fade so no file ends on a click.
+    tail = min(len(samples), int(RATE * 0.02))
     for i in range(tail):
         samples[-1 - i] *= i / tail
     with wave.open(str(OUT / name), "wb") as f:
@@ -54,13 +68,9 @@ def write(name, samples, level):
         f.writeframes(b"".join(struct.pack("<h", int(32767 * level * v / peak)) for v in samples))
 
 
-OUT.mkdir(exist_ok=True)
-write("bridge.wav", tone(1320, 0.09, 55, ((1, 1.0), (2.01, 0.35), (3.2, 0.12))), 0.55)
-write("block.wav", tone(620, 0.10, 48, ((1, 1.0), (1.5, 0.3))), 0.5)
-soft = ((1, 1.0), (2, 0.28), (3, 0.08))
-write("win.wav", mix(1.5,
-                     (0.00, tone(523.25, 0.9, 5.0, soft, 0.01)),
-                     (0.13, tone(659.25, 0.9, 5.0, soft, 0.01)),
-                     (0.26, tone(783.99, 0.9, 5.0, soft, 0.01)),
-                     (0.40, tone(1046.5, 1.1, 3.6, soft, 0.01))), 0.6)
-print("sounds/: bridge.wav block.wav win.wav")
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    write("bridge.wav", brush(0.02, 220, 0.12, 0.6), 0.26)
+    write("block.wav", brush(0.028, 170, 0.07, 0.38, 5), 0.24)
+    write("win.wav", mix(0.75, (0.0, note(G4, 0.5)), (0.14, note(C5, 0.6))), 0.24)
+    print("sounds/: bridge.wav block.wav win.wav")

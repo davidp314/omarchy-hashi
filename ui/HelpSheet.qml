@@ -2,7 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Ui
 
-// The Help sheet: the rules in a paragraph, every key, and the three options
+// The Help sheet: the rules in a paragraph, every key, and the options
 // (each also a key of its own, so none needs the sheet).
 Column {
   id: root
@@ -67,6 +67,7 @@ Column {
     Repeater {
       model: [
         { key: "v", name: "neighbours", on: root.game.showNeighbours },
+        { key: "e", name: "mistakes", on: root.game.showMistakes },
         { key: "t", name: "timer", on: root.game.showTimer },
         { key: "m", name: "sound", on: root.game.sound }
       ]

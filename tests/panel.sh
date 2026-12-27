@@ -48,7 +48,7 @@ stop() {
   for _ in {1..40}; do pgrep -f -- "quickshell -p $work/config" >/dev/null || return 0; sleep 0.1; done
 }
 
-call() { quickshell ipc -p "$work/config" call davidp.hashi "$@"; }
+call() { quickshell ipc -p "$work/config" call davidp314.hashi "$@"; }
 
 start || { echo "FAIL  the panel never dealt a puzzle"; grep -E "WARN|ERROR" "$work/log" | head -20; exit 1; }
 check "a first run deals the default puzzle" "$(call status)" "h9x9-medium-1 0/17"
@@ -60,8 +60,8 @@ check "a what-if opens" "$(call press "b" | grep -o 'what-if')" "what-if"
 call press "Right Shift+Down" >/dev/null
 before=$(call status)
 sleep 1.2
-check "the game is written a moment after a move" "$(jq -r '.current.puzzle.id' "$work/state/davidp.hashi/state.json" 2>/dev/null)" "h9x9-medium-1"
-check "the what-if is in the file" "$(jq -r '.current.branch != null' "$work/state/davidp.hashi/state.json" 2>/dev/null)" "true"
+check "the game is written a moment after a move" "$(jq -r '.current.puzzle.id' "$work/state/davidp314.hashi/state.json" 2>/dev/null)" "h9x9-medium-1"
+check "the what-if is in the file" "$(jq -r '.current.branch != null' "$work/state/davidp314.hashi/state.json" 2>/dev/null)" "true"
 
 stop
 start || { echo "FAIL  the panel did not come back"; exit 1; }
@@ -83,12 +83,12 @@ call deal " H6x12-Easy-41 " >/dev/null
 for _ in {1..40}; do [[ $(call status) == h6x12-easy-41* ]] && break; sleep 0.25; done
 check "a typed id deals that puzzle" "$(call status | cut -d' ' -f1)" "h6x12-easy-41"
 
-# Options and the shelf are kept: the timer on, neighbours off, one saved
+# Options and the shelf are kept: the timer and mistakes on, neighbours off, one saved
 # puzzle (the 9 × 9 saved above) and this one's clock.
-call press "t v h h h" >/dev/null
+call press "t v e h h h" >/dev/null
 sleep 1.3
-file="$work/state/davidp.hashi/state.json"
-check "the options are written" "$(jq -c '.settings' "$file")" '{"neighbours":false,"timer":true,"sound":false}'
+file="$work/state/davidp314.hashi/state.json"
+check "the options are written" "$(jq -c '.settings' "$file")" '{"neighbours":false,"mistakes":true,"timer":true,"sound":false}'
 check "the saved puzzle is written" "$(jq -r '[.saved[].puzzle.id] | join(" ")' "$file")" "h9x9-medium-1"
 check "a typed id does not use up a number" "$(jq -c '.seeds' "$file")" '{"9x9:medium":2,"7x7:hard":2,"9x6:medium":2}'
 check "the clock is written" "$(jq -r '.current.elapsed > 200 and .current.elapsed < 60000' "$file")" "true"
@@ -99,11 +99,11 @@ call press "n Down Down Down Down Return" >/dev/null
 check "a saved puzzle is dealt from the shelf" "$(call status)" "h9x9-medium-1 0/17"
 call press "s" >/dev/null
 sleep 1.2
-check "s takes it off the shelf, and the options came back" "$(jq -c '[(.saved | length), .settings.timer, .settings.neighbours]' "$file")" '[0,true,false]'
+check "s takes it off the shelf, and the options came back" "$(jq -c '[(.saved | length), .settings.timer, .settings.neighbours, .settings.mistakes]' "$file")" '[0,true,false,true]'
 stop
 
 # A damaged file is a first run, not a crash.
-echo '{"v":1,"settings":{"neighbours":"<b>","sound":1},"saved":[{"puzzle":"<img src=x>"},7],"current":{"elapsed":"x","puzzle":{"grid":{"rows":9,"cols":9},"islands":"<img src=x>","solution":"01"}},"seeds":{"__proto__":5}}' >|"$work/state/davidp.hashi/state.json"
+echo '{"v":1,"settings":{"neighbours":"<b>","sound":1},"saved":[{"puzzle":"<img src=x>"},7],"current":{"elapsed":"x","puzzle":{"grid":{"rows":9,"cols":9},"islands":"<img src=x>","solution":"01"}},"seeds":{"__proto__":5}}' >|"$work/state/davidp314.hashi/state.json"
 start || { echo "FAIL  a damaged state file stopped the panel"; exit 1; }
 check "a damaged state file deals afresh" "$(call status | cut -d' ' -f2)" "0/17"
 stop

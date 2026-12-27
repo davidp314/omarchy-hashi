@@ -144,6 +144,10 @@ Column {
       selected: root.game.sheetRow < 4
       onClicked: root.game.deal()
     }
+    Button {
+      text: root.strings.t("new.cancel")
+      onClicked: root.game.closeSheet()
+    }
     Label {
       anchors.verticalCenter: parent.verticalCenter
       text: root.strings.t("header.puzzle")

@@ -68,6 +68,7 @@ FocusScope {
 
   // The options. Show neighbours is on from the start; the others are off.
   property bool showNeighbours: true
+  property bool showMistakes: false
   property bool showTimer: false
   property bool sound: false
 
@@ -382,10 +383,11 @@ FocusScope {
 
   function toggleOption(name) {
     if (name === "neighbours") showNeighbours = !showNeighbours
+    else if (name === "mistakes") showMistakes = !showMistakes
     else if (name === "timer") showTimer = !showTimer
     else if (name === "sound") sound = !sound
     else return
-    var on = name === "neighbours" ? showNeighbours : name === "timer" ? showTimer : sound
+    var on = name === "neighbours" ? showNeighbours : name === "mistakes" ? showMistakes : name === "timer" ? showTimer : sound
     say("note." + name + (on ? ".on" : ".off"))
     changed()
   }
@@ -463,7 +465,7 @@ FocusScope {
     if (current) current.elapsed = Math.round(elapsed())
     return JSON.stringify({
       v: 1,
-      settings: { neighbours: showNeighbours, timer: showTimer, sound: sound },
+      settings: { neighbours: showNeighbours, mistakes: showMistakes, timer: showTimer, sound: sound },
       next: { rows: nextRows, cols: nextCols, difficulty: nextDifficulty },
       seeds: seeds,
       current: current,
@@ -484,6 +486,7 @@ FocusScope {
       var options = kept.settings
       if (options && typeof options === "object") {
         if (typeof options.neighbours === "boolean") showNeighbours = options.neighbours
+        if (typeof options.mistakes === "boolean") showMistakes = options.mistakes
         if (typeof options.timer === "boolean") showTimer = options.timer
         if (typeof options.sound === "boolean") sound = options.sound
       }
@@ -550,6 +553,7 @@ FocusScope {
     if (sheet === "keys") {
       // The options answer to their keys here too; anything else closes it.
       if (key === Qt.Key_V) toggleOption("neighbours")
+      else if (key === Qt.Key_E) toggleOption("mistakes")
       else if (key === Qt.Key_T) toggleOption("timer")
       else if (key === Qt.Key_M) toggleOption("sound")
       else closeSheet()
@@ -613,6 +617,9 @@ FocusScope {
       return true
     case Qt.Key_V:
       toggleOption("neighbours")
+      return true
+    case Qt.Key_E:
+      toggleOption("mistakes")
       return true
     case Qt.Key_T:
       toggleOption("timer")
@@ -745,6 +752,7 @@ FocusScope {
     sea: root.sea
     interactive: root.playable
     neighbours: root.showNeighbours
+    mistakes: root.showMistakes
     opacity: root.dealing ? 0.35 : 1
 
     Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }

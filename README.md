@@ -24,6 +24,9 @@ island can be reached from every other.
 - Undo is unlimited and survives closing the window, as does the game.
 - **Save** keeps a puzzle, as dealt, on a shelf under New puzzle, to play
   again or hand to someone as an id.
+- **Show mistakes** (`e`, off until asked for) rings an island as soon as it
+  can no longer reach its number, and any finished group of islands that is
+  cut off from the rest.
 - A timer and sound, both off until asked for. The timer counts only while
   the window is open on an unsolved puzzle.
 - An ordinary window, not an overlay: Hyprland tiles, floats and closes it like
@@ -36,18 +39,16 @@ with sound off no audio stream is opened.
 
 ## Install
 
-Not published yet. From a checkout:
+```
+omarchy plugin add https://github.com/davidp314/omarchy-hashi --enable
+```
 
-```
-ln -s "$PWD" ~/.config/omarchy/plugins/davidp.hashi
-omarchy-shell shell rescanPlugins
-omarchy plugin enable davidp.hashi
-```
+To update later: `omarchy plugin update davidp314.hashi`.
 
 Then open it from its bar icon, or bind a key to
 
 ```
-omarchy-shell shell toggle davidp.hashi
+omarchy-shell shell toggle davidp314.hashi
 ```
 
 Built and tested on Omarchy 4.6.1.
@@ -69,27 +70,27 @@ Built and tested on Omarchy 4.6.1.
 | `r` | go back to before a mistake, when Hint or Check offers it |
 | `s` | save this puzzle to the shelf, or take it off |
 | `n` | new puzzle: pick a size, type an id (`tab`), or choose a saved one |
-| `v` · `t` · `m` | show neighbours · timer · sound, each on or off |
+| `v` · `e` · `t` · `m` | show neighbours · show mistakes · timer · sound, each on or off |
 | `?` | how to play, the keys, and the options |
 | `esc` | close a sheet, dismiss a hint, put the cursor away |
 
 An island fills in when it has its number, and gains a second ring, so the
 board never says anything by colour alone. An island with too many bridges is
 ringed in the theme's urgent colour at once; nothing else is marked wrong
-until you ask.
+until you ask, with Hint, Check, or the show mistakes option.
 
 In the New puzzle sheet, up and down choose a row (size, rows, columns,
 difficulty, saved puzzles), left and right change it, and enter deals.
 
 The game, the options and the saved puzzles are kept in
-`~/.local/state/davidp.hashi/state.json`.
+`~/.local/state/davidp314.hashi/state.json`.
 
 ### From a script
 
 ```
-omarchy-shell davidp.hashi status                  # h9x9-hard-12 14/20
-omarchy-shell davidp.hashi press "Right Shift+Down h h h"
-omarchy-shell davidp.hashi deal h9x9-hard-12       # that puzzle, by its id
+omarchy-shell davidp314.hashi status                  # h9x9-hard-12 14/20
+omarchy-shell davidp314.hashi press "Right Shift+Down h h h"
+omarchy-shell davidp314.hashi deal h9x9-hard-12       # that puzzle, by its id
 ```
 
 `press` takes the same keys the window does, which is how the tests play.
@@ -157,9 +158,22 @@ tools/look.sh --theme catppuccin-latte --size 1100x700 \
   --do 'game.pressHint(); game.pressHint()' --out /tmp/hashi.png
 ```
 
-A working copy linked into the plugins directory (see Install) is not seen by
-the shell's file watcher, which does not follow the link, so after an edit run
-`omarchy-shell shell reloadPlugins`.
+To run a working copy in the shell, link it into the plugins directory
+(`ln -s "$PWD" ~/.config/omarchy/plugins/davidp314.hashi`, then
+`omarchy plugin enable davidp314.hashi`). To see an edit in the running shell, restart it with `omarchy-restart-shell`.
+On Omarchy 4.6.1 neither saving a file nor `omarchy-shell shell reloadPlugins`
+is enough: the shell reloads the plugin from the code it already has in
+memory ([omacom/omarchy#6981](https://github.com/omacom/omarchy/issues/6981)).
+The tests and `tools/look.sh` each start a shell of their own, so they always
+run what is on disk.
+
+## Feedback
+
+Bugs and suggestions are welcome as
+[issues](https://github.com/davidp314/omarchy-hashi/issues). For a bug, the
+puzzle's id (it is in the header, e.g. "9 × 9 · Hard · no. 12" is
+`h9x9-hard-12`) and what you did are usually enough to reproduce it. Pull
+requests are welcome too; `tests/run.sh` should pass.
 
 ## Licence
 
