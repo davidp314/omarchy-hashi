@@ -32,6 +32,11 @@ Item {
   readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/" + selfId
   readonly property string statePath: stateDir + "/state.json"
   property bool stateDirReady: false
+  // The save file is weighed before it is opened: one too big to be ours is
+  // never read into the shell, and the next save writes over it.
+  readonly property int stateLimit: 8000000
+  property bool stateWeighed: false
+  property bool stateTooBig: false
   property bool unsaved: false
 
   function open(payloadJson) {
@@ -63,7 +68,24 @@ Item {
   Process {
     id: makeStateDir
     command: ["mkdir", "-p", root.stateDir]
-    onExited: root.stateDirReady = true
+    onExited: { root.stateDirReady = true; weighState.running = true }
+  }
+
+  Process {
+    id: weighState
+    command: ["stat", "-L", "-c", "%s", root.statePath]
+    // No file yet prints nothing, which weighs nothing.
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var size = parseInt(text, 10)
+        root.stateTooBig = size >= root.stateLimit
+        root.stateWeighed = true
+        if (root.stateTooBig) {
+          console.warn("hashi: " + root.statePath + " is " + size + " bytes, too big to be a saved game; starting afresh")
+          if (!game.ready) game.restore("")
+        }
+      }
+    }
   }
 
   Component.onCompleted: makeStateDir.running = true
@@ -74,8 +96,10 @@ Item {
 
   FileView {
     id: stateFile
-    // No path until its directory exists, so the first read is the real one.
-    path: root.stateDirReady ? root.statePath : ""
+    // No path until its directory exists and the file has been weighed, so
+    // the first read is the real one; a file that is too big is not read.
+    path: root.stateWeighed ? root.statePath : ""
+    preload: !root.stateTooBig
     atomicWrites: true
     blockWrites: true
     watchChanges: false

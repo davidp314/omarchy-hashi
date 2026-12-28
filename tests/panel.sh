@@ -108,6 +108,17 @@ start || { echo "FAIL  a damaged state file stopped the panel"; exit 1; }
 check "a damaged state file deals afresh" "$(call status | cut -d' ' -f2)" "0/17"
 stop
 
-problems=$(grep -E "WARN|ERROR" "$work/log" | grep -F "$plugin" | sed -E 's/^ *(WARN|ERROR)[^:]*: //' | sort -u)
+# A file too big to be a saved game is weighed, not read: the panel deals
+# afresh, says so, and the next save writes over it.
+head -c 9000000 /dev/zero | tr '\0' ' ' >|"$file"
+start || { echo "FAIL  an oversized state file stopped the panel"; exit 1; }
+check "an oversized state file deals afresh" "$(call status | cut -d' ' -f2)" "0/17"
+check "and is not read" "$(grep -c "too big to be a saved game" "$work/log")" "1"
+call press "h h h" >/dev/null
+sleep 1.3
+check "the next save writes over it" "$(( $(stat -c %s "$file") < 100000 )) $(jq -r '.v' "$file" 2>/dev/null)" "1 1"
+stop
+
+problems=$(grep -E "WARN|ERROR" "$work/log" | grep -F "$plugin" | grep -vF "too big to be a saved game" | sed -E 's/^ *(WARN|ERROR)[^:]*: //' | sort -u)
 if [[ -n $problems ]]; then echo "FAIL  QML warnings:"; echo "$problems"; failures=$((failures + 1)); else echo "ok    no QML warnings"; fi
 exit $(( failures > 0 ))

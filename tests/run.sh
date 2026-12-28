@@ -9,7 +9,7 @@
 #   2. the transcript     the same long game in Node and in Qt's JavaScript
 #                         engine, compared line for line
 #   3. tests/panel.sh     Panel.qml in an offscreen shell of its own: keys,
-#                         the saved game, a damaged file, QML warnings
+#                         the saved game, a damaged or oversized file, QML warnings
 #   4. tests/pointer.sh   real mouse events on the board
 #
 # None of it touches the running omarchy-shell or the real saved game.
