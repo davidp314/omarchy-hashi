@@ -245,3 +245,36 @@ test("the timer's text", () => {
   assert.equal(Session.formatElapsed(-5), "0:00")
   assert.equal(Session.formatElapsed(NaN), "0:00")
 })
+
+// The save file is read back only up to Panel.qml's stateLimit, so the
+// fullest game there can be has to fit well inside it: the biggest board, a
+// what-if open at every step, and as much history as is ever kept.
+test("the fullest save there can be fits well inside the limit it is read back under", () => {
+  const limit = 8000000
+  const { puzzle, board, session: start } = fresh(20, "hard", 1)
+  let session = start
+  for (let i = 0; session.undo.length < Session.UNDO_MAX && i < Session.UNDO_MAX * 40; i++) {
+    const s = i % board.spans.length
+    const next = cycleBridge(board, session.state, s)
+    if (next === session.state) continue
+    session = Object.assign({}, session, {
+      state: next, branch: session.state, solved: false, redo: [],
+      undo: session.undo.concat([{ state: session.state, branch: session.state }]).slice(-Session.UNDO_MAX),
+    })
+  }
+  assert.equal(session.undo.length, Session.UNDO_MAX)
+  let back = session
+  for (let i = 0; i < 700; i++) back = Session.undo(back)
+  assert.ok(back.undo.length + back.redo.length <= Session.UNDO_MAX)
+  const shelf = []
+  for (let i = 0; i < Session.SAVED_MAX; i++) shelf.push(Session.savedEntry(puzzle, 1e12))
+  for (const s of [session, back]) {
+    const bytes = JSON.stringify({ v: 1, current: Session.packSession(s), saved: shelf }).length
+    if (process.env.SHOW_SIZE) console.log("fullest save: " + bytes + " bytes")
+    assert.ok(bytes < limit / 2, bytes + " bytes")
+  }
+  // And no board at all could pass it: a 20 x 20 grid has at most 760
+  // places a bridge could go, each a digit in four strings a step.
+  const spans = 2 * 20 * 19
+  assert.ok(Session.UNDO_MAX * (4 * spans + 120) + 200000 < limit)
+})
