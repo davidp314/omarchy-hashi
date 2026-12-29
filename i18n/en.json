@@ -108,5 +108,6 @@
   "option.mistakes": "show mistakes",
   "note.mistakes.on": "Showing mistakes: an island that cannot be finished is ringed.",
   "note.mistakes.off": "Mistakes hidden, except an island with too many bridges.",
-  "new.cancel": "Cancel"
+  "new.cancel": "Cancel",
+  "panel.notSaving": "The saved game could not be read, so it is left untouched and this game is not being saved. Close and reopen the window to try again."
 }

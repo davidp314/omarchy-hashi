@@ -120,15 +120,16 @@ check "the next save writes over it" "$(( $(stat -c %s "$file") < 100000 )) $(jq
 stop
 
 # Something that is not a file at all (a pipe nobody writes to) does not
-# hold the panel up for good: it gives up, sets it aside and deals afresh.
+# hold the panel up for good: it gives up and deals afresh, and what it
+# could not read it does not touch: nothing is written, moved or removed.
 rm -f "$file"; mkfifo "$file"
 start || { echo "FAIL  a pipe for a state file stopped the panel"; exit 1; }
 check "a pipe for a state file deals afresh" "$(call status | cut -d' ' -f2)" "0/17"
 call press "h h h" >/dev/null
 sleep 1.3
-check "it is set aside, not deleted" "$([[ -p $file.unread ]] && echo kept)" "kept"
-check "and a real file is saved in its place" "$([[ -f $file && ! -p $file ]] && jq -r '.v' "$file" 2>/dev/null)" "1"
+check "what could not be read is left exactly as it was" "$([[ -p $file ]] && ls "$(dirname "$file")" | tr '\n' ' ')" "state.json "
 stop
+rm -f "$file"
 
 problems=$(grep -E "WARN|ERROR" "$work/log" | grep -F "$plugin" | grep -vF -e "too big to be a saved game" -e "could not be read in time" | sed -E 's/^ *(WARN|ERROR)[^:]*: //' | sort -u)
 if [[ -n $problems ]]; then echo "FAIL  QML warnings:"; echo "$problems"; failures=$((failures + 1)); else echo "ok    no QML warnings"; fi
